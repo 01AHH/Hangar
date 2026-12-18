@@ -33,6 +33,10 @@ final class WingController: ObservableObject {
 
     private let panel: NSPanel
     private var revealed = false
+    /// A locked item whose window another app has come in front of: the
+    /// wing goes back off the edge instead of floating over that app, and
+    /// comes back (raising the item) when the pointer pushes the edge.
+    private var covered = false
     private var dockFrame: NSRect?
     private var leaveTimer: Timer?
     private var monitors: [Any] = []
@@ -112,6 +116,51 @@ final class WingController: ObservableObject {
         if lockedID == id { tuck() } else { lockedID = id }
     }
 
+    /// The app whose window is docked here, if any (Terminal for a session).
+    var dockedBundleID: String? {
+        guard let id = openID else { return nil }
+        return id.hasPrefix("app:") ? String(id.dropFirst(4)) : "com.apple.Terminal"
+    }
+
+    /// Some app came to the front. If it isn't what's docked here (or on the
+    /// other wing, or Hangar), it's now over the docked window: tuck an
+    /// unlocked item away; for a locked one, take the wing off the edge.
+    func appActivated(_ bundleID: String?, otherDocked: String?) {
+        guard let mine = dockedBundleID, dockFrame != nil else { return }
+        // Brought back to the front by hand (its window, the Dock, ⌘-Tab):
+        // put the wing back beside it, as if the edge had been pushed.
+        if bundleID == mine {
+            if covered || !revealed {
+                covered = false
+                revealed = true
+                place(animated: true, duration: AppWindows.slideDuration)
+            }
+            return
+        }
+        guard let bundleID, bundleID != otherDocked, bundleID != Bundle.main.bundleIdentifier else { return }
+        if lockedID == nil {
+            tuck()
+        } else if !covered {
+            covered = true
+            leaveTimer?.invalidate(); leaveTimer = nil
+            revealed = false
+            place(animated: true)
+        }
+    }
+
+    /// Bring the docked window back in front (after it was covered).
+    private func raiseDocked() {
+        guard let id = openID, let frame = dockFrame else { return }
+        if id.hasPrefix("app:") {
+            let bundleID = String(id.dropFirst(4))
+            let window = appWindows[bundleID]
+            NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.activate()
+            if let window { slideQueue.async { AppWindows.raise(window) } }
+        } else if let windowID = SessionStore.window(for: id) {
+            slideQueue.async { TerminalWindows.slide(windowID, from: frame, to: frame, show: true, steps: 1) }
+        }
+    }
+
     /// The other wing is opening something: tuck this one away, unless it's
     /// locked, so a locked app stays out on its edge (Slack locked on the
     /// left while you work in an agent on the right).
@@ -123,6 +172,7 @@ final class WingController: ObservableObject {
 
     private func detachOpen() -> Outgoing? {
         guard let id = openID else { return nil }
+        covered = false
         let out = dockFrame.map { frame in
             Outgoing(id: id, frame: frame, away: offscreen(frame),
                      window: id.hasPrefix("app:") ? appWindows[String(id.dropFirst(4))] : nil)
@@ -246,6 +296,7 @@ final class WingController: ObservableObject {
     func tuck(animated: Bool = true) {
         guard let id = openID else { return }
         lockedID = nil
+        covered = false
         // Still being prepared: just let go; the slide checks openID first.
         guard let frame = dockFrame else { openID = nil; place(animated: animated); return }
         openID = nil
@@ -269,6 +320,7 @@ final class WingController: ObservableObject {
     func putAllBack() {
         openID = nil
         lockedID = nil
+        covered = false
         dockFrame = nil
         let screen = currentScreen
         let ids = sessions.compactMap { SessionStore.window(for: $0.id) }
@@ -310,7 +362,7 @@ final class WingController: ObservableObject {
             return
         }
         var keep = panel.frame.insetBy(dx: -18, dy: -18)
-        if let dockFrame { keep = keep.union(dockFrame) }
+        if let dockFrame, !covered { keep = keep.union(dockFrame) }
         if keep.contains(p) {
             leaveTimer?.invalidate(); leaveTimer = nil
         } else if leaveTimer == nil {
@@ -330,12 +382,15 @@ final class WingController: ObservableObject {
     }
 
     private func reveal() {
+        // Pushing the edge while a locked item is covered: bring it back up
+        // and put the wing beside it again.
+        if covered { covered = false; raiseDocked() }
         revealed = true
         place(animated: true)
     }
 
     private func hide() {
-        guard openID == nil else { return }
+        guard openID == nil || covered else { return }
         revealed = false
         place(animated: true)
     }
@@ -357,9 +412,11 @@ final class WingController: ObservableObject {
         let h = contentHeight
         let y = (v.midY - h / 2).rounded()
         let x: CGFloat
+        // While covered, the wing waits on the screen edge, not the window's.
+        let dock = covered ? nil : dockFrame
         switch side {
-        case .right: x = (dockFrame?.minX ?? f.maxX) - Self.width
-        case .left:  x = dockFrame?.maxX ?? f.minX
+        case .right: x = (dock?.minX ?? f.maxX) - Self.width
+        case .left:  x = dock?.maxX ?? f.minX
         }
         return NSRect(x: x, y: y, width: Self.width, height: h)
     }
@@ -369,6 +426,8 @@ final class WingController: ObservableObject {
         var frame = panelFrame(on: screen)
         if !revealed { frame.origin.x += side == .right ? Self.width : -Self.width }
         if revealed { panel.orderFrontRegardless() }
+        // Hidden means hidden: never catch clicks while invisible.
+        panel.ignoresMouseEvents = !revealed
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = animated ? duration : 0
             // Ease-out cubic, the same curve the windows slide on.

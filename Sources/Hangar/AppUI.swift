@@ -45,6 +45,19 @@ final class AppModel: ObservableObject {
             w.onNeedsAccess = { [weak self] in self?.onShowSettings?(); self?.requestAccessibility() }
             w.onOpenSettings = { [weak self] in self?.onShowSettings?() }
         }
+        // Another app coming to the front covers a docked window: let each
+        // wing react (tuck it, or step off the edge if it's locked).
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
+                                                          object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let bundleID = app?.bundleIdentifier
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let agents = self.wing.dockedBundleID, people = self.peopleWing.dockedBundleID
+                self.wing.appActivated(bundleID, otherDocked: people)
+                self.peopleWing.appActivated(bundleID, otherDocked: agents)
+            }
+        }
         activity.onChange = { [weak self] snap in
             guard let self else { return }
             for w in [self.wing, self.peopleWing] {
