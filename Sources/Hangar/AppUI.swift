@@ -315,6 +315,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var settingsWindow: NSWindow?
     private var welcomeWindow: NSWindow?
     private var welcomeKeyMonitor: Any?
+    private var welcomeActivationObserver: Any?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -358,6 +359,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
         NSAnimationContext.runAnimationGroup { $0.duration = 0.6; window.animator().alphaValue = 1 }
+        // "Allow Accessibility" sends the user to System Settings, which opens
+        // at a normal window level — behind this full-screen overlay. Drop the
+        // overlay below it while another app is up front, and float it back
+        // when Hangar returns, so the switch they need is actually visible.
+        welcomeActivationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated {
+                guard let window = self?.welcomeWindow else { return }
+                if app?.bundleIdentifier == Bundle.main.bundleIdentifier {
+                    window.level = .statusBar
+                    window.orderFront(nil)
+                } else {
+                    window.level = .normal
+                }
+            }
+        }
         // Esc, ⌘W, ⌘Q or ⌘. always gets out.
         welcomeKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let command = event.modifierFlags.contains(.command)
@@ -374,6 +392,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         welcomeWindow = nil
         if let welcomeKeyMonitor { NSEvent.removeMonitor(welcomeKeyMonitor) }
         welcomeKeyMonitor = nil
+        if let welcomeActivationObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(welcomeActivationObserver)
+        }
+        welcomeActivationObserver = nil
         NSAnimationContext.runAnimationGroup({ $0.duration = 0.6; window.animator().alphaValue = 0 },
                                              completionHandler: { window.orderOut(nil) })
     }

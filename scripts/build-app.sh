@@ -28,5 +28,6 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>NSAppleEventsUsageDescription</key><string>Hangar opens each Claude Code session in a Terminal window and slides it in beside the wing.</string>
 </dict></plist>
 PLIST
-codesign --force --sign - "$app" >/dev/null 2>&1 || true
+# Sign so macOS keeps the Accessibility grant across rebuilds (see scripts/sign.sh).
+"$(dirname "$0")/sign.sh" "$app"
 echo "Built $app"

@@ -6,6 +6,9 @@ Inspired by the UX of Wings; no Wings code.
 
 ## Run it
 
+Needs macOS 15+ and a Swift 6 toolchain (Xcode 16+, or matching Command Line
+Tools — `swift --version` should report 6.x).
+
     ./scripts/build-app.sh          # builds build/Hangar.app (installs nothing)
     open build/Hangar.app
 
@@ -14,6 +17,21 @@ To make an installer like LiveWall's (needs `brew install create-dmg`):
     ./scripts/make-dmg.sh           # dist/Hangar-<version>.dmg
 
 The app icon is drawn by `swift scripts/make-icon.swift` (writes `Assets/`).
+
+### Signing & Accessibility
+
+macOS ties the Accessibility grant to the app's code signature, and an ad-hoc
+signature changes on every build — so each rebuild would look like a new app and
+macOS would forget you allowed it. To avoid that, `build-app.sh` signs with a
+stable self-signed identity (`scripts/sign.sh`): on first build it creates a
+code-signing certificate in a dedicated `hangar-signing` keychain and reuses it
+after, so the signature stays constant and **you grant Accessibility once**. The
+certificate is local, self-signed, and holds no secrets. Set `HANGAR_ADHOC=1` to
+skip it and sign ad-hoc instead.
+
+A build you download (rather than build yourself) is unsigned by Apple, so
+Gatekeeper will block the first launch: right-click the app → **Open**, then
+confirm.
 
 Hangar lives in the menu bar (no Dock icon) and on the edge of your screen:
 
@@ -94,3 +112,9 @@ From the command line:
   island at once; the expanded list keeps it until clicked or 15 minutes pass.
 - If your global Claude Code hooks also report to LiveWall
   (`livewall-claude-hook`), a Hangar session shows a second row from that hook.
+- The LiveWall Dynamic Island integration is optional: without LiveWall running,
+  Hangar still launches sessions and shows status on the wing.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
