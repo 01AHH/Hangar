@@ -322,6 +322,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Opened from the .dmg or Downloads: offer to move to Applications first.
         if ApplicationsMover.moveIfNeeded() { return }
         model = AppModel()
+        hlog("launched, accessibility trusted=\(AppWindows.isTrusted())")
         model.onShowSettings = { [weak self] in self?.showSettings() }
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.button?.image = NSImage(systemSymbolName: Prefs.side == .right ? "sidebar.right" : "sidebar.left",

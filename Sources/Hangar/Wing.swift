@@ -279,6 +279,9 @@ final class WingController: ObservableObject {
             running.activate()
             AppWindows.raise(window)
             AppWindows.slide(window, from: start, to: docked)
+            // Settle at the exact docked frame, full height, in case the app
+            // adjusted its size on the way in.
+            AppWindows.setFrame(window, docked)
             // Only now, with the new window over it, put the old one away.
             Self.putAway(outgoing)
             hlog("docked: \(String(describing: AppWindows.frame(of: window)))")

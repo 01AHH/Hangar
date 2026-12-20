@@ -129,8 +129,15 @@ enum AppWindows {
         let mainHeight = NSScreen.screens.first?.frame.height ?? 0
         var pos = CGPoint(x: r.minX, y: mainHeight - r.maxY)
         var size = r.size
-        if sizeToo, let v = AXValueCreate(.cgSize, &size) { AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, v) }
-        if let v = AXValueCreate(.cgPoint, &pos) { AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, v) }
+        guard let posValue = AXValueCreate(.cgPoint, &pos) else { return }
+        // Move first, then size, then move again: macOS caps a window's size
+        // to the screen it's on at the time, so sizing it while it's still on
+        // a smaller screen (say, the laptop's) leaves it short on a bigger one.
+        AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, posValue)
+        if sizeToo, let v = AXValueCreate(.cgSize, &size) {
+            AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, v)
+            AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, posValue)
+        }
     }
 
     static func raise(_ window: AXUIElement) {
