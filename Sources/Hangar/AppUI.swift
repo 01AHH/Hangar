@@ -19,7 +19,9 @@ final class AppModel: ObservableObject {
     @Published var apps: [WingApp] = Prefs.apps(.agents).map(WingApp.init)
     @Published var people: [WingApp] = Prefs.apps(.people).map(WingApp.init)
     @Published var lastError: String?
+    @Published private(set) var paused = Prefs.paused
     var onShowSettings: (() -> Void)?
+    var onPausedChange: ((Bool) -> Void)?
     let claudePath = Launcher.findClaude()
 
     let wing = WingController(kind: .agents)
@@ -44,6 +46,7 @@ final class AppModel: ObservableObject {
         for w in [wing, peopleWing] {
             w.onNeedsAccess = { [weak self] in self?.onShowSettings?(); self?.requestAccessibility() }
             w.onOpenSettings = { [weak self] in self?.onShowSettings?() }
+            w.onTogglePause = { [weak self] in guard let self else { return }; self.setPaused(!self.paused) }
         }
         // Another app coming to the front covers a docked window: let each
         // wing react (tuck it, or step off the edge if it's locked).
@@ -87,8 +90,21 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Switch Hangar's automations off or on: the wings, shortcuts and
+    /// reacting to other apps. Pausing tucks away anything docked.
+    func setPaused(_ on: Bool) {
+        guard on != paused else { return }
+        Prefs.paused = on
+        paused = on
+        hlog("paused=\(on)")
+        wing.setPaused(on)
+        peopleWing.setPaused(on)
+        setShortcuts(Prefs.shortcuts)
+        onPausedChange?(on)
+    }
+
     func setShortcuts(_ on: Bool) {
-        hotKeys.setEnabled(on)
+        hotKeys.setEnabled(on && !Prefs.paused)
         hotKeysTaken = hotKeys.taken
     }
 
@@ -330,6 +346,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
+        updateStatusIcon(paused: model.paused)
+        model.onPausedChange = { [weak self] paused in self?.updateStatusIcon(paused: paused) }
         if !Prefs.defaults.bool(forKey: "welcomed") {
             showWelcome()   // asks for Accessibility on its own step
             return
@@ -401,6 +419,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                              completionHandler: { window.orderOut(nil) })
     }
 
+    /// The menu bar icon: a pause badge while Hangar is paused.
+    private func updateStatusIcon(paused: Bool) {
+        let name = paused ? "pause.circle" : (Prefs.side == .right ? "sidebar.right" : "sidebar.left")
+        statusItem.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: paused ? "Hangar (paused)" : "Hangar")
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         showSettings(); return true
     }
@@ -410,6 +434,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         model.addNewSessionItems(to: menu)
         menu.addItem(.separator())
         menu.addItem(ActionItem(title: "Settings…", key: ",") { [weak self] in self?.showSettings() })
+        menu.addItem(ActionItem(title: model.paused ? "Resume Hangar" : "Pause Hangar") { [weak self] in
+            guard let model = self?.model else { return }
+            model.setPaused(!model.paused)
+        })
         menu.addItem(ActionItem(title: "Put All Windows Back") { [weak self] in self?.model.putAllBack() })
         menu.addItem(ActionItem(title: "Show Welcome…") { [weak self] in self?.showWelcome() })
         menu.addItem(.separator())

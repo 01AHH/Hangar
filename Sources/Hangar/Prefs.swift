@@ -26,6 +26,12 @@ enum Prefs {
     static func enabled(_ kind: Kind) -> Bool { bool(kind == .agents ? "agentsOn" : "peopleOn") }
     static func apps(_ kind: Kind) -> [String] { kind == .agents ? apps : people }
     static func setApps(_ list: [String], _ kind: Kind) { if kind == .agents { apps = list } else { people = list } }
+    /// Hangar's automations are switched off (the play button on the left
+    /// wing switches them back on). Kept across restarts.
+    static var paused: Bool {
+        get { defaults.object(forKey: "paused") as? Bool ?? false }
+        set { defaults.set(newValue, forKey: "paused") }
+    }
     static var restToOpen: Bool { defaults.object(forKey: "restToOpen") as? Bool ?? false }
     static var tuckOnLeave: Bool { bool("tuckOnLeave") }
     /// Wing apps are set to show on every desktop (Space), so opening one

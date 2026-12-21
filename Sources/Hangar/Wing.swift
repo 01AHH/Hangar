@@ -21,9 +21,15 @@ final class WingController: ObservableObject {
     /// The open item, locked: it stays out when the pointer leaves.
     @Published private(set) var lockedID: String?
     @Published var menuOpen = false
+    /// Automations off: only the left wing answers the edge, showing just
+    /// a play button.
+    @Published private(set) var paused = Prefs.paused
 
     var onNewSession: ((NSPoint) -> Void)?
     var onOpenSettings: (() -> Void)?
+    var onTogglePause: (() -> Void)?
+    /// The wing on the left edge carries the pause / play switch.
+    var hostsPower: Bool { side == .left }
     /// An app needs Accessibility access before its window can move.
     var onNeedsAccess: (() -> Void)?
     /// About to slide something in; the other wing tucks its window away.
@@ -96,6 +102,7 @@ final class WingController: ObservableObject {
 
     /// Shortcut number n (1-based): apps first, then sessions.
     func toggle(number n: Int) {
+        guard !paused else { return }
         let i = n - 1
         if apps.indices.contains(i) { toggle(apps[i]) }
         else if kind == .agents, sessions.indices.contains(i - apps.count) { toggle(sessions[i - apps.count]) }
@@ -126,7 +133,7 @@ final class WingController: ObservableObject {
     /// other wing, or Hangar), it's now over the docked window: tuck an
     /// unlocked item away; for a locked one, take the wing off the edge.
     func appActivated(_ bundleID: String?, otherDocked: String?) {
-        guard let mine = dockedBundleID, dockFrame != nil else { return }
+        guard !paused, let mine = dockedBundleID, dockFrame != nil else { return }
         // Brought back to the front by hand (its window, the Dock, ⌘-Tab):
         // put the wing back beside it, as if the edge had been pushed.
         if bundleID == mine {
@@ -352,8 +359,27 @@ final class WingController: ObservableObject {
         return NSScreen.screens.first { NSMouseInRect(p, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens[0]
     }
 
+    /// Pause: put away anything docked here and stop answering the edge
+    /// (the left wing still does, with just a play button). Resume: back to normal.
+    func setPaused(_ on: Bool) {
+        guard on != paused else { return }
+        if on {
+            tuck()
+            leaveTimer?.invalidate(); leaveTimer = nil
+        }
+        paused = on
+        // The left wing stays out (now as the play pill) if the pointer is on it.
+        if !(hostsPower && revealed) { revealed = false }
+        place(animated: true)
+    }
+
     private func pointerMoved() {
-        guard !menuOpen, Prefs.enabled(kind), !(apps.isEmpty && kind == .people) else { return }
+        guard !menuOpen else { return }
+        if paused {
+            guard hostsPower else { return }
+        } else {
+            guard Prefs.enabled(kind), !(apps.isEmpty && kind == .people) else { return }
+        }
         let p = NSEvent.mouseLocation
         let screen = currentScreen
         let f = screen.frame
@@ -403,6 +429,7 @@ final class WingController: ObservableObject {
     var showsDivider: Bool { kind == .agents && !apps.isEmpty }
 
     private var contentHeight: CGFloat {
+        if paused { return Self.itemHeight + 16 + Self.fillet * 2 }
         let rows = kind == .agents ? apps.count + sessions.count + 1 : apps.count
         return Self.gearHeight + CGFloat(rows) * Self.itemHeight + (showsDivider ? Self.dividerHeight : 0) + 16 + Self.fillet * 2
     }
@@ -449,7 +476,16 @@ struct WingView: View {
     var body: some View {
         let side = controller.side
         VStack(spacing: 0) {
-            GearItem { controller.onOpenSettings?() }
+            if controller.paused {
+                PowerItem(paused: true) { controller.onTogglePause?() }
+            } else {
+            HStack(spacing: 2) {
+                GearItem { controller.onOpenSettings?() }
+                if controller.hostsPower {
+                    PauseButton { controller.onTogglePause?() }
+                }
+            }
+            .frame(height: WingController.gearHeight)
             ForEach(Array(controller.apps.enumerated()), id: \.element.id) { index, app in
                 WingAppItem(app: app, shortcut: (controller.kind == .people ? "⌃⌥⇧⌘" : "⌃⌥⌘") + "\(index + 1)",
                             isOpen: controller.openID == app.id,
@@ -475,7 +511,9 @@ struct WingView: View {
             }
             NewItem { point in controller.onNewSession?(point) }
             }
+            }
         }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: controller.paused)
         .padding(.vertical, 8 + WingController.fillet)
         .frame(width: WingController.width)
         .frame(maxHeight: .infinity)
@@ -716,6 +754,48 @@ struct GearItem: View {
             .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hovering = inside } }
             .onTapGesture(perform: action)
             .help("Hangar Settings")
+    }
+}
+
+/// Beside the gear on the left wing: pauses Hangar's automations.
+struct PauseButton: View {
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Image(systemName: "pause.fill")
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(.white.opacity(hovering ? 0.95 : 0.5))
+            .frame(width: 26, height: 26)
+            .background(Circle().fill(.white.opacity(hovering ? 0.14 : 0)))
+            .contentShape(Rectangle())
+            .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hovering = inside } }
+            .onTapGesture(perform: action)
+            .help("Pause Hangar: the wings and shortcuts stop until you press play")
+    }
+}
+
+/// All the left wing shows while Hangar is paused: a play button.
+struct PowerItem: View {
+    let paused: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Image(systemName: "play.fill")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(.black)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(Palette.working.opacity(hovering ? 1 : 0.85)))
+                .scaleEffect(hovering ? 1.08 : 1)
+            Text("Paused").font(.system(size: 9.5, weight: .medium)).foregroundStyle(.white.opacity(0.7))
+        }
+        .frame(height: WingController.itemHeight)
+        .contentShape(Rectangle())
+        .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hovering = inside } }
+        .onTapGesture(perform: action)
+        .help("Resume Hangar")
     }
 }
 

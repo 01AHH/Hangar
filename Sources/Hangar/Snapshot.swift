@@ -37,6 +37,13 @@ enum Snapshot {
                    .padding(.trailing, 30).padding(.vertical, 10).background(Color(white: 0.55)),
                size: NSSize(width: WingController.width + 30, height: peopleHeight + 20),
                to: folder.appendingPathComponent("wing-people.png"))
+        let paused = WingController(kind: .people)
+        paused.setPaused(true)
+        let pausedHeight = WingController.itemHeight + 16 + WingController.fillet * 2
+        render(WingView(controller: paused).frame(width: WingController.width, height: pausedHeight)
+                   .padding(.trailing, 30).padding(.vertical, 10).background(Color(white: 0.55)),
+               size: NSSize(width: WingController.width + 30, height: pausedHeight + 20),
+               to: folder.appendingPathComponent("wing-paused.png"))
     }
 
     static func render<V: View>(_ view: V, size: NSSize, to url: URL) {
