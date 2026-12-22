@@ -70,7 +70,7 @@ final class AppModel: ObservableObject {
         }
         wing.onWillOpen = { [weak self] in self?.peopleWing.tuckUnlessLocked() }
         peopleWing.onWillOpen = { [weak self] in self?.wing.tuckUnlessLocked() }
-        EveryDesktop.apply(Prefs.apps(.agents) + Prefs.apps(.people))
+        EveryDesktop.releaseLeftovers()
         setShortcuts(Prefs.shortcuts)
         DistributedNotificationCenter.default().addObserver(forName: Self.launchRequest, object: nil, queue: .main) { [weak self] note in
             let repo = note.userInfo?["repo"] as? String
@@ -207,7 +207,6 @@ final class AppModel: ObservableObject {
         people = Prefs.apps(.people).map(WingApp.init)
         wing.reloadApps()
         peopleWing.reloadApps()
-        EveryDesktop.apply(Prefs.apps(.agents) + Prefs.apps(.people))
     }
 
     func add(app bundleID: String, to kind: Prefs.Kind) {

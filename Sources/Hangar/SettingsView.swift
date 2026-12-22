@@ -263,7 +263,6 @@ struct BehaviourTab: View {
     @AppStorage("side", store: Prefs.defaults) private var side = Prefs.Side.right.rawValue
     @AppStorage("restToOpen", store: Prefs.defaults) private var restToOpen = false
     @AppStorage("tuckOnLeave", store: Prefs.defaults) private var tuckOnLeave = true
-    @AppStorage("everyDesktop", store: Prefs.defaults) private var everyDesktop = true
     @AppStorage("shortcuts", store: Prefs.defaults) private var shortcuts = true
 
     var body: some View {
@@ -280,13 +279,6 @@ struct BehaviourTab: View {
                 ToggleRow(title: "Open when I rest on an icon", detail: "Otherwise, click it.", isOn: $restToOpen)
                 Divider().overlay(Palette.stroke)
                 ToggleRow(title: "Tuck away when I leave", detail: "Click an open app to lock it out; click again to unlock.", isOn: $tuckOnLeave)
-                Divider().overlay(Palette.stroke)
-                ToggleRow(title: "Show wing apps on every desktop",
-                          detail: "Opening one never moves you to another desktop. Same as the Dock's Options → Assign To → All Desktops.",
-                          isOn: Binding(get: { everyDesktop }, set: { on in
-                              everyDesktop = on
-                              EveryDesktop.apply(Prefs.apps(.agents) + Prefs.apps(.people))
-                          }))
                 Divider().overlay(Palette.stroke)
                 ToggleRow(title: "⌃⌥⌘ then a number opens that agent, ⌃⌥⇧⌘ that person",
                           detail: model.hotKeysTaken > 0

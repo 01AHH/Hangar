@@ -34,9 +34,6 @@ enum Prefs {
     }
     static var restToOpen: Bool { defaults.object(forKey: "restToOpen") as? Bool ?? false }
     static var tuckOnLeave: Bool { bool("tuckOnLeave") }
-    /// Wing apps are set to show on every desktop (Space), so opening one
-    /// never pulls you to another desktop.
-    static var everyDesktop: Bool { bool("everyDesktop") }
     static var shortcuts: Bool { bool("shortcuts") }
     static var orangeAlerts: Bool { bool("orangeAlerts") }
     static var liveWall: Bool { bool("liveWall") }

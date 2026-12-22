@@ -63,10 +63,6 @@ Hangar lives in the menu bar (no Dock icon) and on the edge of your screen:
   left while you work on the right). Click it again to unlock and tuck it.
 - **Switching:** picking another app on the same wing slides the new one in
   over the old, which is put away once it's covered.
-- **Every desktop:** wing apps are set to show on every desktop (as the Dock's
-  Options → Assign To → All Desktops), so opening one never moves you to
-  another desktop. Hangar only removes assignments it added. Settings →
-  Behaviour turns this off.
 - **Gear:** the top of each wing opens Settings.
 - **Welcome:** a full-screen first-run welcome walks through Accessibility and
   the wing; replay it from the menu bar (*Show Welcome…*).
